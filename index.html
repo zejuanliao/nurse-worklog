@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>手术室护士工时记录</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0e7c86">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="手术室护士工时记录">
+<meta property="og:description" content="月度台历式工时记录，支持班次录入、加班/减班统计、本地存储。">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --primary:#0e7c86;          /* 医护青绿色 */
+    --primary-light:#e6f4f5;
+    --bg:#eef3f4;
+    --card:#ffffff;
+    --text:#243b42;
+    --muted:#8a9aa2;
+    --overtime:#1f9d55;         /* 加班 绿 */
+    --overtime-bg:#e7f6ec;
+    --reduce:#d64545;           /* 减班 红 */
+    --reduce-bg:#fdecec;
+    --border:#e1e9ec;
+    --weekend:#f6f0f0;
+    --shadow:0 2px 10px rgba(20,60,70,.06);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    padding:14px;
+  }
+  .app{max-width:920px;margin:0 auto;}
+
+  /* 左主布局 */
+  .layout{display:flex;gap:14px;align-items:flex-start;}
+  .main{flex:1;min-width:0;}
+
+  /* 左侧年/月工时栏 */
+  .sidebar{
+    flex:0 0 172px;width:172px;
+    background:var(--card);border-radius:16px;padding:14px 12px;
+    box-shadow:var(--shadow);position:sticky;top:14px;
+    max-height:calc(100vh - 28px);overflow-y:auto;
+  }
+  .side-title{font-size:13px;font-weight:700;color:var(--text);margin:0 0 10px;padding:0 2px;}
+  .side-year{margin-bottom:12px;}
+  .side-year:last-child{margin-bottom:0;}
+  .side-year-label{font-size:12px;font-weight:600;color:var(--muted);margin:0 0 6px 2px;}
+  .side-months{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
+  .side-month{
+    border:1px solid var(--border);background:#fbfdfd;border-radius:8px;
+    padding:5px 2px 4px;cursor:pointer;text-align:center;
+    display:flex;flex-direction:column;align-items:center;gap:1px;transition:.12s;
+  }
+  .side-month:hover{border-color:var(--primary);}
+  .side-month .m-num{font-size:12px;font-weight:600;color:var(--text);}
+  .side-month .side-h{font-size:11px;font-weight:700;color:var(--muted);}
+  .side-month .side-h.pos{color:var(--overtime);}
+  .side-month .side-h.neg{color:var(--reduce);}
+  .side-month.active{border-color:var(--primary);background:var(--primary-light);box-shadow:0 0 0 2px var(--primary-light);}
+  .side-month.active .m-num{color:var(--primary);}
+
+  /* 顶部台历标题 */
+  .header{
+    background:var(--primary);
+    color:#fff;border-radius:16px 16px 0 0;
+    padding:16px 18px;display:flex;align-items:center;justify-content:space-between;
+    box-shadow:var(--shadow);
+  }
+  .title-wrap{display:flex;flex-direction:column;}
+  .title-wrap .sub{font-size:12px;opacity:.85;letter-spacing:1px;}
+  .title-wrap .month{font-size:26px;font-weight:700;line-height:1.1;}
+  .title-wrap .month small{font-size:14px;font-weight:500;opacity:.9;margin-left:4px;}
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand .logo{font-size:30px;line-height:1;}
+  .nav{display:flex;align-items:center;gap:8px;}
+  .nav button{
+    width:38px;height:38px;border:none;border-radius:50%;
+    background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:.15s;
+  }
+  .nav button:hover{background:rgba(255,255,255,.32);}
+  .nav .today{
+    width:auto;padding:0 14px;border-radius:19px;font-size:13px;font-weight:600;
+  }
+
+  /* 离线状态条 */
+  .offline-bar{
+    display:none;background:#fff4e5;color:#9a6b1f;font-size:12px;text-align:center;
+    padding:6px 10px;border-radius:0 0 12px 12px;margin-bottom:0;
+  }
+  .offline-bar.show{display:block;}
+  .ready-bar{
+    display:none;background:var(--overtime-bg);color:var(--overtime);font-size:12px;text-align:center;
+    padding:6px 10px;border-radius:0 0 12px 12px;
+  }
+  .ready-bar.show{display:block;}
+
+  /* 统计条 */
+  .stats{
+    background:var(--card);display:grid;grid-template-columns:repeat(3,1fr);
+    gap:1px;box-shadow:var(--shadow);
+  }
+  .stat{text-align:center;padding:14px 8px;}
+  .stat .label{font-size:12px;color:var(--muted);margin-bottom:6px;}
+  .stat .value{font-size:20px;font-weight:700;}
+  .stat.ot .value{color:var(--overtime);}
+  .stat.red .value{color:var(--reduce);}
+  .stat.net .value{color:var(--primary);}
+  .stat .unit{font-size:12px;font-weight:500;color:var(--muted);margin-left:2px;}
+
+  /* 星期表头 */
+  .weekdays{
+    display:grid;grid-template-columns:repeat(7,1fr);
+    background:var(--card);padding:8px 6px 0;
+  }
+  .weekdays div{text-align:center;font-size:13px;font-weight:600;padding:4px 0;color:var(--muted);}
+  .weekdays .we{color:#c97b7b;}
+
+  /* 日历网格 */
+  .calendar{
+    background:var(--card);border-radius:0 0 16px 16px;
+    display:grid;grid-template-columns:repeat(7,1fr);gap:6px;
+    padding:6px;box-shadow:var(--shadow);
+  }
+  .cell{
+    background:var(--card);border:1px solid var(--border);border-radius:10px;
+    min-height:66px;padding:6px 6px 5px;cursor:pointer;
+    display:flex;flex-direction:column;gap:2px;position:relative;transition:.12s;
+  }
+  .cell:hover{border-color:var(--primary);}
+  .cell.other{background:#fafcfc;cursor:pointer;}
+  .cell.other .day-num{color:#c4ced2;}
+  .cell.other .shift,.cell.other .hours{display:none;}
+  .cell.other:hover{border-color:var(--border);}
+  .cell.today{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-light);}
+  .cell .day-num{font-size:13px;font-weight:600;color:var(--text);}
+  .cell.other .day-num{color:#c4ced2;}
+  .cell .shift{font-size:11px;color:var(--muted);line-height:1.25;overflow:hidden;}
+  .cell .hours{font-size:15px;font-weight:700;line-height:1.1;}
+  .cell .hours.ot{color:var(--overtime);}
+  .cell .hours.red{color:var(--reduce);}
+  .cell .dot{position:absolute;top:7px;right:7px;width:6px;height:6px;border-radius:50%;background:var(--primary);}
+
+  .hint{
+    text-align:center;font-size:12px;color:var(--muted);
+    margin:12px 4px 4px;line-height:1.6;
+  }
+
+  /* 弹窗 */
+  .overlay{
+    position:fixed;inset:0;background:rgba(20,40,45,.45);
+    display:none;align-items:center;justify-content:center;z-index:50;padding:16px;
+  }
+  .overlay.show{display:flex;}
+  .modal{
+    background:#fff;border-radius:16px;width:100%;max-width:360px;
+    padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.2);animation:pop .18s ease;
+  }
+  @keyframes pop{from{transform:translateY(12px) scale(.97);opacity:0;}to{transform:none;opacity:1;}}
+  .modal h3{margin:0 0 4px;font-size:17px;color:var(--text);}
+  .modal .m-date{font-size:13px;color:var(--muted);margin-bottom:16px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--text);}
+  .field input{
+    width:100%;padding:11px 12px;font-size:15px;border:1px solid var(--border);
+    border-radius:10px;outline:none;transition:.15s;background:#fbfdfd;
+  }
+  .field input:focus{border-color:var(--primary);background:#fff;}
+  .field .tip{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5;}
+  .field .tip b.ot{color:var(--overtime);}
+  .field .tip b.red{color:var(--reduce);}
+  .actions{display:flex;gap:10px;margin-top:18px;}
+  .actions button{flex:1;padding:12px;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;transition:.15s;}
+  .btn-save{background:var(--primary);color:#fff;}
+  .btn-save:hover{background:#0b6b73;}
+  .btn-cancel{background:#eef3f4;color:var(--text);}
+  .btn-cancel:hover{background:#e2eaec;}
+  .btn-clear{flex:0 0 auto;background:transparent;color:var(--reduce);border:1px solid var(--reduce-bg);padding:12px 14px;}
+  .btn-clear:hover{background:var(--reduce-bg);}
+
+  @media (max-width:480px){
+    body{padding:8px;}
+    .layout{flex-direction:column;gap:10px;}
+    .sidebar{width:auto;flex:none;position:static;max-height:none;order:-1;}
+    .side-months{grid-template-columns:repeat(6,1fr);}
+    .cell{min-height:56px;padding:5px 4px;}
+    .cell .shift{font-size:10px;}
+    .cell .hours{font-size:13px;}
+    .title-wrap .month{font-size:22px;}
+    .stat .value{font-size:18px;}
+    .stat .label{font-size:11px;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-title">年 / 月工时</div>
+      <div class="side-list" id="sideList"></div>
+    </aside>
+    <div class="main">
+  <div class="header">
+    <div class="brand">
+      <span class="logo" id="logoEmoji">🩺</span>
+      <div class="title-wrap">
+        <span class="sub" id="yearLabel">2026 年</span>
+        <span class="month" id="monthLabel">8<span>月</span></span>
+      </div>
+    </div>
+    <div class="nav">
+      <button id="prevBtn" title="上一月">‹</button>
+      <button class="today" id="todayBtn">回到本月</button>
+      <button id="nextBtn" title="下一月">›</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat ot">
+      <div class="label">💚 当月累计加班</div>
+      <div class="value"><span id="otSum">0</span><span class="unit">小时</span></div>
+    </div>
+    <div class="stat red">
+      <div class="label">📉 当月累计减班</div>
+      <div class="value"><span id="redSum">0</span><span class="unit">小时</span></div>
+    </div>
+    <div class="stat net">
+      <div class="label">📊 当月净时长</div>
+      <div class="value"><span id="netSum">0</span><span class="unit">小时</span></div>
+    </div>
+  </div>
+
+  <div class="weekdays">
+    <div class="we">日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div class="we">六</div>
+  </div>
+
+  <div class="calendar" id="calendar"></div>
+
+  <div class="offline-bar" id="offlineBar">⚠️ 当前离线，正在使用本地缓存版本（数据仍保存在本机）。</div>
+  <div class="ready-bar" id="readyBar">✅ 已可离线使用：断网也能打开，数据保存在本机，可照常记录。</div>
+
+  <div class="hint">
+    加班填正数（如 2、1.5），减班填负数（如 -1、-0.5）；数据自动保存在本机浏览器，关闭网页不丢失。
+    本工具支持<b>离线使用</b>，装上桌面/主屏幕后，即使服务器链接失效或断网也能照常记录。
+  </div>
+  </div>
+  </div>
+</div>
+
+<!-- 录入弹窗 -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3>🩺 当日工时录入</h3>
+    <div class="m-date" id="modalDate"></div>
+    <div class="field">
+      <label for="shiftInput">班次</label>
+      <input id="shiftInput" list="shiftList" placeholder="如：手术白班 / 夜班 / 急诊班 / 休息">
+      <datalist id="shiftList">
+        <option value="手术白班"></option>
+        <option value="夜班"></option>
+        <option value="急诊班"></option>
+        <option value="休息"></option>
+      </datalist>
+    </div>
+    <div class="field">
+      <label for="hoursInput">工时（小时）</label>
+      <input id="hoursInput" type="number" step="0.5" min="-24" max="24" placeholder="如 2 或 -1.5">
+      <div class="tip">加班填 <b class="ot">正数</b>，减班填 <b class="red">负数</b>，支持小数（如 1.5）。</div>
+    </div>
+    <div class="actions">
+      <button class="btn-clear" id="clearBtn">清空当日</button>
+      <button class="btn-cancel" id="cancelBtn">取消</button>
+      <button class="btn-save" id="saveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var STORE_KEY = "nurseWorkHours_v1";
+  var WEEK = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+  // 月份装饰图标（按当前展示月份切换）
+  var MONTH_EMOJI = ["❄️","🧧","🌱","🌸","💐","☀️","🌊","🍉","🍂","🎃","🍁","🎄"];
+
+  var data = {};           // { "YYYY-MM-DD": {shift:"", hours:Number} }
+  var viewYear, viewMonth; // 当前展示月份（viewMonth 为 0~11）
+  var currentEditDate = null;
+
+  // ---- 存储 ----
+  function loadData(){
+    try{
+      var raw = localStorage.getItem(STORE_KEY);
+      data = raw ? JSON.parse(raw) : {};
+      if(!data || typeof data !== "object") data = {};
+    }catch(e){ data = {}; }
+  }
+  function saveData(){
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify(data)); }catch(e){}
+  }
+
+  // ---- 日期工具 ----
+  function fmt(d){
+    return d.getFullYear() + "-" +
+      String(d.getMonth()+1).padStart(2,"0") + "-" +
+      String(d.getDate()).padStart(2,"0");
+  }
+  function parseDate(s){ return new Date(s + "T00:00:00"); }
+  function round2(n){ return Math.round(n*100)/100; }
+  function trim(n){ return Number.isInteger(n) ? String(n) : String(n); }
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function monthPrefix(){ return viewYear + "-" + String(viewMonth+1).padStart(2,"0") + "-"; }
+
+  // ---- 渲染日历 ----
+  function render(){
+    document.getElementById("yearLabel").textContent = viewYear + " 年";
+    document.getElementById("monthLabel").innerHTML = (viewMonth+1) + "<span>月</span>";
+    var logoEl = document.getElementById("logoEmoji");
+    if(logoEl) logoEl.textContent = MONTH_EMOJI[viewMonth];
+
+    var cal = document.getElementById("calendar");
+    cal.innerHTML = "";
+
+    var first = new Date(viewYear, viewMonth, 1);
+    var start = new Date(viewYear, viewMonth, 1 - first.getDay()); // 周日对齐
+    var today = new Date(); today.setHours(0,0,0,0);
+
+    for(var i=0;i<42;i++){
+      var dt = new Date(start); dt.setDate(start.getDate()+i);
+      var key = fmt(dt);
+      var isCurrent = dt.getMonth() === viewMonth;
+      var isToday = dt.getTime() === today.getTime();
+      var rec = data[key];
+
+      var cell = document.createElement("div");
+      cell.className = "cell" + (isCurrent ? "" : " other") + (isToday ? " today" : "");
+      cell.dataset.date = key;
+      cell.dataset.current = isCurrent ? "1" : "0";
+
+      var html = '<div class="day-num">' + dt.getDate() + '</div>';
+      if(rec){
+        html += '<div class="dot"></div>';
+        if(rec.shift) html += '<div class="shift">' + esc(rec.shift) + '</div>';
+        var h = parseFloat(rec.hours);
+        if(!isNaN(h) && h > 0)      html += '<div class="hours ot">+' + trim(h) + '</div>';
+        else if(!isNaN(h) && h < 0) html += '<div class="hours red">' + trim(h) + '</div>';
+      }
+      cell.innerHTML = html;
+      cal.appendChild(cell);
+    }
+    renderStats();
+    renderSidebar();
+  }
+
+  // ---- 渲染统计 ----
+  function renderStats(){
+    var prefix = monthPrefix();
+    var ot=0, red=0, net=0;
+    Object.keys(data).forEach(function(k){
+      if(k.indexOf(prefix) !== 0) return;
+      var h = parseFloat(data[k].hours);
+      if(isNaN(h)) return;
+      if(h > 0) ot += h;
+      else if(h < 0) red += h;
+      net += h;
+    });
+    ot = round2(ot); red = round2(red); net = round2(net);
+    document.getElementById("otSum").textContent  = (ot>0?"+":"") + trim(ot);
+    document.getElementById("redSum").textContent = (red<0?"":"+") + trim(red); // 减班本身为负
+    document.getElementById("netSum").textContent = (net>0?"+":"") + trim(net);
+  }
+
+  // ---- 渲染左侧「年 / 月工时」栏 ----
+  function renderSidebar(){
+    var sideList = document.getElementById("sideList");
+    if(!sideList) return;
+    // 汇总每个年-月的净工时：{ "YYYY": { monthIndex(0-11): netHours } }
+    var yearMap = {};
+    Object.keys(data).forEach(function(k){
+      var p = k.split("-");
+      if(p.length < 3) return;
+      var y = p[0]; var m = parseInt(p[1],10) - 1;
+      var h = parseFloat(data[k].hours);
+      if(isNaN(h)) return;
+      if(!yearMap[y]) yearMap[y] = {};
+      yearMap[y][m] = (yearMap[y][m] || 0) + h;
+    });
+    // 保证当前年份与正在查看的年份始终出现
+    var curY = String(new Date().getFullYear());
+    if(!yearMap[curY]) yearMap[curY] = {};
+    if(!yearMap[String(viewYear)]) yearMap[String(viewYear)] = {};
+
+    var years = Object.keys(yearMap).sort(function(a,b){ return Number(b) - Number(a); }); // 新→旧
+    var html = "";
+    years.forEach(function(y){
+      html += '<div class="side-year"><div class="side-year-label">' + y + ' 年</div><div class="side-months">';
+      for(var m=0;m<12;m++){
+        var net = yearMap[y][m];
+        var has = (net !== undefined);
+        var isActive = (y === String(viewYear) && m === viewMonth);
+        var cls = "side-month" + (has ? " has" : "") + (isActive ? " active" : "");
+        var valTxt, valCls = "";
+        if(has){
+          net = round2(net);
+          valTxt = (net>0?"+":"") + trim(net);
+          valCls = net>0 ? "pos" : (net<0 ? "neg" : "");
+        }else{
+          valTxt = "—";
+        }
+        html += '<button class="' + cls + '" data-y="' + y + '" data-m="' + m + '">' +
+                '<span class="m-num">' + (m+1) + '月</span>' +
+                '<span class="side-h ' + valCls + '">' + valTxt + '</span></button>';
+      }
+      html += '</div></div>';
+    });
+    sideList.innerHTML = html;
+  }
+
+  // ---- 弹窗 ----
+  var overlay   = document.getElementById("overlay");
+  var modalDate = document.getElementById("modalDate");
+  var shiftIn   = document.getElementById("shiftInput");
+  var hoursIn   = document.getElementById("hoursInput");
+
+  function openModal(dateStr){
+    currentEditDate = dateStr;
+    var d = parseDate(dateStr);
+    modalDate.textContent = d.getFullYear() + "年" + (d.getMonth()+1) + "月" + d.getDate() + "日 " + WEEK[d.getDay()];
+    var rec = data[dateStr] || {};
+    shiftIn.value = rec.shift || "";
+    hoursIn.value = (rec.hours !== undefined && rec.hours !== "" && rec.hours !== null) ? rec.hours : "";
+    overlay.classList.add("show");
+    setTimeout(function(){ hoursIn.focus(); }, 50);
+  }
+  function closeModal(){ overlay.classList.remove("show"); currentEditDate = null; }
+
+  function saveEntry(){
+    var shift = shiftIn.value.trim();
+    var raw = hoursIn.value.trim();
+    var hours = raw === "" ? 0 : parseFloat(raw);
+    if(isNaN(hours)) hours = 0;
+    if(!shift && hours === 0){
+      delete data[currentEditDate];   // 班次和工时都为空 → 视为清空
+    }else{
+      data[currentEditDate] = { shift: shift, hours: hours };
+    }
+    saveData(); closeModal(); render();
+  }
+  function clearEntry(){
+    if(currentEditDate) delete data[currentEditDate];
+    saveData(); closeModal(); render();
+  }
+
+  // ---- 事件 ----
+  document.getElementById("prevBtn").onclick = function(){
+    viewMonth--; if(viewMonth < 0){ viewMonth = 11; viewYear--; } render();
+  };
+  document.getElementById("nextBtn").onclick = function(){
+    viewMonth++; if(viewMonth > 11){ viewMonth = 0; viewYear++; } render();
+  };
+  document.getElementById("todayBtn").onclick = function(){
+    var n = new Date();
+    viewYear = n.getFullYear(); viewMonth = n.getMonth(); render();
+  };
+  document.getElementById("calendar").addEventListener("click", function(e){
+    var cell = e.target.closest(".cell"); if(!cell) return;
+    if(cell.dataset.current === "0"){
+      var d = parseDate(cell.dataset.date);
+      viewYear = d.getFullYear(); viewMonth = d.getMonth(); render();
+      return;
+    }
+    openModal(cell.dataset.date);
+  });
+  document.getElementById("sideList").addEventListener("click", function(e){
+    var btn = e.target.closest(".side-month"); if(!btn) return;
+    viewYear = parseInt(btn.dataset.y,10);
+    viewMonth = parseInt(btn.dataset.m,10);
+    render();
+  });
+  document.getElementById("saveBtn").onclick  = saveEntry;
+  document.getElementById("cancelBtn").onclick = closeModal;
+  document.getElementById("clearBtn").onclick = clearEntry;
+  overlay.addEventListener("click", function(e){ if(e.target === overlay) closeModal(); });
+  hoursIn.addEventListener("keydown", function(e){ if(e.key === "Enter") saveEntry(); });
+
+  // ---- 启动 ----
+  var now = new Date();
+  viewYear = now.getFullYear(); viewMonth = now.getMonth();
+  loadData();
+  render();
+})();
+</script>
+<script>
+/* ---- 离线 PWA：Service Worker 注册 + 安装提示 + 离线检测 ---- */
+(function(){
+  "use strict";
+  var offlineBar = document.getElementById("offlineBar");
+  var readyBar   = document.getElementById("readyBar");
+
+  function updateOnline(){
+    if(navigator.onLine){
+      if(offlineBar) offlineBar.classList.remove("show");
+    }else{
+      if(offlineBar) offlineBar.classList.add("show");
+    }
+  }
+  window.addEventListener("online", updateOnline);
+  window.addEventListener("offline", updateOnline);
+
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("sw.js").then(function(reg){
+        if(reg && reg.active){
+          if(readyBar) readyBar.classList.add("show");
+        }
+      }).catch(function(){ /* 注册失败不影响基本使用 */ });
+    });
+  }
+  updateOnline();
+})();
+</script>
+</body>
+</html>

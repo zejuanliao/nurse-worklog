@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0e7c86"/>
+  <!-- 护士帽 白色帽体 -->
+  <path d="M158 252 Q158 214 256 214 Q354 214 354 252 L384 332 Q390 354 366 354 L146 354 Q122 354 128 332 Z" fill="#ffffff"/>
+  <!-- 帽檐分隔线 -->
+  <path d="M150 326 L362 326" stroke="#d3e3e5" stroke-width="7" stroke-linecap="round"/>
+  <!-- 红色十字 -->
+  <g fill="#d64545">
+    <rect x="244" y="258" width="24" height="66" rx="7"/>
+    <rect x="221" y="281" width="70" height="24" rx="7"/>
+  </g>
+</svg>

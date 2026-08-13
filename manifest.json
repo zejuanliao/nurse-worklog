@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "手术室护士工时记录",
+  "short_name": "护士工时",
+  "description": "手术室护士月度工时记录工具，支持班次录入、加班/减班统计、本地存储，可离线使用。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef3f4",
+  "theme_color": "#0e7c86",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
